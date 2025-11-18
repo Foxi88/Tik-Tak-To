@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Tic Tac Toe — Spiel gegen den Bot</title>
+  <style>
+    :root{--bg:#0f1724;--card:#0b1220;--accent:#06b6d4;--muted:#94a3b8;--win:#10b981;--lose:#ef4444}
+    *{box-sizing:border-box}
+    html,body{height:100%;margin:0;font-family:Inter,ui-sans-serif,system-ui,Segoe UI,Roboto,"Helvetica Neue",Arial}
+    body{background:linear-gradient(180deg,#071029 0%, #071421 100%);display:flex;align-items:center;justify-content:center;padding:32px;color:#e6eef6}
+    .container{width:100%;max-width:920px;background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));border-radius:14px;padding:22px;box-shadow:0 8px 30px rgba(2,6,23,0.7)}
+    header{display:flex;align-items:center;gap:12px}
+    h1{margin:0;font-size:20px}
+    .layout{display:flex;gap:20px;margin-top:18px}
+    .left{flex:1}
+    .right{width:260px;flex-shrink:0}
+
+    /* board */
+    .board{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;background:transparent;padding:12px;border-radius:10px}
+    .cell{aspect-ratio:1/1;background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));display:flex;align-items:center;justify-content:center;font-size:44px;font-weight:700;color:#f8fafc;border-radius:10px;cursor:pointer;user-select:none;transition:transform .08s ease,background .12s}
+    .cell:hover{transform:scale(1.03)}
+    .cell.taken{cursor:default;opacity:0.95}
+    .controls{display:flex;gap:8px;margin-top:12px;align-items:center}
+    button.btn{background:transparent;border:1px solid rgba(255,255,255,0.06);padding:8px 12px;border-radius:8px;color:inherit;cursor:pointer}
+    button.primary{background:var(--accent);color:#052023;border:none}
+    .status{margin-top:12px;color:var(--muted)}
+
+    /* right panel */
+    .panel{background:linear-gradient(180deg, rgba(255,255,255,0.01), rgba(255,255,255,0.005));padding:14px;border-radius:10px}
+    .panel h3{margin:0 0 8px 0;font-size:13px}
+    .scores{display:flex;gap:12px;justify-content:space-between;margin-top:8px}
+    .score{background:rgba(255,255,255,0.02);padding:8px;border-radius:8px;text-align:center}
+    .small{font-size:12px;color:var(--muted)}
+
+    /* overlays */
+    #confettiCanvas{position:fixed;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:60}
+    .emoji-overlay{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;z-index:70;pointer-events:none}
+    .emoji{font-size:88px;transform:translateY(0);opacity:0;transition:transform .35s cubic-bezier(.2,.9,.3,1),opacity .25s}
+    .emoji.show{opacity:1;transform:translateY(-6px)}
+
+    /* responsive */
+    @media (max-width:720px){.layout{flex-direction:column}.right{width:100%}}
+
+    /* little styles for selected difficulty */
+    .difficulty .option{display:flex;align-items:center;gap:8px;padding:8px;border-radius:8px;border:1px solid rgba(255,255,255,0.03);cursor:pointer}
+    .difficulty .option input{accent-color:var(--accent)}
+    .highlight{outline:2px solid rgba(6,182,212,0.12);}
+
+  </style>
+</head>
+<body>
+  <div class="container" role="application">
+    <header>
+      <h1>Tic Tac Toe — Spiel gegen den Bot</h1>
+      <div style="margin-left:auto;color:var(--muted);font-size:13px">Mit Sieges-Konfetti & traurigem Emoji</div>
+    </header>
+
+    <div class="layout">
+      <div class="left">
+        <div id="board" class="board" aria-label="Tic Tac Toe Spielbrett"></div>
+
+        <div class="controls">
+          <button id="newBtn" class="btn">Neues Spiel</button>
+          <button id="resetBtn" class="btn">Reset Score</button>
+          <div style="margin-left:auto;color:var(--muted);font-size:13px" id="turnIndicator">Wähle Schwierigkeit & starte</div>
+        </div>
+        <div class="status" id="statusText">Status: -</div>
+      </div>
+
+      <aside class="right">
+        <div class="panel">
+          <h3>Schwierigkeit</h3>
+          <div class="difficulty" role="radiogroup" aria-label="Schwierigkeit des Bots">
+            <label class="option"><input type="radio" name="difficulty" value="easy"> <span class="small">Leicht (zufällig)</span></label>
+            <label class="option"><input type="radio" name="difficulty" value="medium" checked> <span class="small">Mittel (blockiert/angreift)</span></label>
+            <label class="option"><input type="radio" name="difficulty" value="hard"> <span class="small">Schwer (unbesiegbar)</span></label>
+          </div>
+
+          <h3 style="margin-top:12px">Spielstand</h3>
+          <div class="scores">
+            <div class="score"><div class="small">Du</div><div id="scorePlayer">0</div></div>
+            <div class="score"><div class="small">Unentschieden</div><div id="scoreDraw">0</div></div>
+            <div class="score"><div class="small">Bot</div><div id="scoreBot">0</div></div>
+          </div>
+
+          <h3 style="margin-top:12px">Optionen</h3>
+          <div style="display:flex;flex-direction:column;gap:8px;margin-top:6px">
+            <label style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="playerStarts" checked> <span class="small">Du beginnst</span></label>
+            <label style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="soundToggle" checked> <span class="small">Soundeffekte</span></label>
+          </div>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <!-- Confetti Canvas -->
+  <canvas id="confettiCanvas"></canvas>
+  <!-- Emoji overlay -->
+  <div class="emoji-overlay" aria-hidden="true">
+    <div id="emojiWin" class="emoji">🎉</div>
+    <div id="emojiLose" class="emoji">😢</div>
+    <div id="emojiDraw" class="emoji">😐</div>
+  </div>
+
+  <script>
+    // --- Spiel-Logik ---
+    const WIN_COMBINATIONS = [ [0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6] ];
+    let board = Array(9).fill(null);
+    const boardEl = document.getElementById('board');
+    const statusText = document.getElementById('statusText');
+    const turnIndicator = document.getElementById('turnIndicator');
+    const scorePlayerEl = document.getElementById('scorePlayer');
+    const scoreDrawEl = document.getElementById('scoreDraw');
+    const scoreBotEl = document.getElementById('scoreBot');
+    const newBtn = document.getElementById('newBtn');
+    const resetBtn = document.getElementById('resetBtn');
+
+    let score = {player:0,bot:0,draw:0};
+    let playerSymbol = 'X';
+    let botSymbol = 'O';
+    let playerTurn = true;
+    let gameOver = false;
+
+    function renderBoard(){
+      boardEl.innerHTML = '';
+      board.forEach((cell,i)=>{
+        const btn = document.createElement('button');
+        btn.className = 'cell' + (cell? ' taken':'');
+        btn.setAttribute('data-i',i);
+        btn.setAttribute('aria-label','Feld ' + (i+1));
+        btn.innerText = cell || '';
+        btn.addEventListener('click', ()=> onCellClick(i));
+        boardEl.appendChild(btn);
+      });
+    }
+
+    function onCellClick(i){
+      if(gameOver || board[i] || !playerTurn) return;
+      board[i] = playerSymbol;
+      playerTurn = false;
+      renderBoard();
+      updateStatus('Du hast gesetzt');
+      checkAfterMove();
+    }
+
+    function checkAfterMove(){
+      const winner = calculateWinner(board);
+      if(winner){
+        handleEnd(winner);
+        return;
+      }
+      if(board.every(Boolean)){
+        handleEnd('draw');
+        return;
+      }
+      // Bot zieht
+      setTimeout(()=>{
+        botMove();
+        renderBoard();
+        const winner2 = calculateWinner(board);
+        if(winner2){
+          handleEnd(winner2);
+          return;
+        }
+        if(board.every(Boolean)){
+          handleEnd('draw');
+          return;
+        }
+        playerTurn = true;
+        updateStatus('Dein Zug');
+      }, 260);
+    }
+
+    function calculateWinner(b){
+      for(const c of WIN_COMBINATIONS){
+        const [a,x,y]=c; if(b[a] && b[a]===b[x] && b[a]===b[y]) return b[a];
+      }
+      return null;
+    }
+
+    // --- Difficulty ---
+    function getDifficulty(){
+      const el = document.querySelector('input[name="difficulty"]:checked');
+      return el ? el.value : 'medium';
+    }
+
+    function botMove(){
+      const diff = getDifficulty();
+      let move = -1;
+      if(diff==='easy') move = randomMove(board);
+      else if(diff==='medium') move = mediumMove(board, botSymbol, playerSymbol);
+      else move = findBestMove(board.slice(), botSymbol, playerSymbol); // hard
+      if(move<0) move = randomMove(board);
+      if(move>=0) board[move] = botSymbol;
+    }
+
+    function randomMove(b){
+      const empty = b.map((v,i)=> v? null:i).filter(n=>n!==null);
+      if(!empty.length) return -1;
+      return empty[Math.floor(Math.random()*empty.length)];
+    }
+
+    function mediumMove(b,bot,hum){
+      // Try to win
+      for(let i=0;i<9;i++){
+        if(!b[i]){ b[i]=bot; if(calculateWinner(b)===bot){ b[i]=null; return i } b[i]=null }
+      }
+      // Block human
+      for(let i=0;i<9;i++){
+        if(!b[i]){ b[i]=hum; if(calculateWinner(b)===hum){ b[i]=null; return i } b[i]=null }
+      }
+      // Take center
+      if(!b[4]) return 4;
+      // random corner
+      const corners = [0,2,6,8].filter(i=>!b[i]); if(corners.length) return corners[Math.floor(Math.random()*corners.length)];
+      return randomMove(b);
+    }
+
+    // --- Minimax (hard) ---
+    function minimax(b,depth,isMax,bot,hum){
+      const winner = calculateWinner(b);
+      if(winner===bot) return 10 - depth;
+      if(winner===hum) return depth - 10;
+      if(b.every(Boolean)) return 0;
+      if(isMax){
+        let best=-Infinity; for(let i=0;i<9;i++) if(!b[i]){ b[i]=bot; const sc=minimax(b,depth+1,false,bot,hum); b[i]=null; best=Math.max(best,sc)} return best
+      } else {
+        let best=Infinity; for(let i=0;i<9;i++) if(!b[i]){ b[i]=hum; const sc=minimax(b,depth+1,true,bot,hum); b[i]=null; best=Math.min(best,sc)} return best
+      }
+    }
+
+    function findBestMove(b,bot,hum){
+      let best=-Infinity; let move=-1;
+      for(let i=0;i<9;i++){
+        if(!b[i]){ b[i]=bot; const sc=minimax(b,0,false,bot,hum); b[i]=null; if(sc>best){best=sc;move=i}} }
+      return move;
+    }
+
+    // --- Confetti implementation (lightweight) ---
+    // Define the Confetti "class" and its prototype methods BEFORE we instantiate it.
+    function Confetti(canvas){
+      this.canvas = canvas;
+      this.ctx = canvas ? canvas.getContext('2d') : null;
+      this.particles = [];
+      this.max = 150;
+      this.running = false;
+      // Bind methods to ensure correct `this` when used as callbacks
+      this.resize = this.resize.bind(this);
+      this.loop = this.loop.bind(this);
+      // Initialize sizes and listeners (only if canvas/context available)
+      if(this.ctx){
+        this.resize();
+        window.addEventListener('resize', this.resize);
+      }
+    }
+
+    Confetti.prototype.resize = function(){
+      if(!this.canvas) return;
+      this.canvas.width = innerWidth;
+      this.canvas.height = innerHeight;
+    }
+
+    Confetti.prototype.update = function(){
+      if(!this.ctx) return;
+      const ctx=this.ctx; ctx.clearRect(0,0,this.canvas.width,this.canvas.height);
+      for(let p of this.particles){
+        p.y += p.vy; p.x += p.vx; p.vy += 0.05; p.rotation += p.vr; p.life--;
+        ctx.save(); ctx.translate(p.x,p.y); ctx.rotate(p.rotation); ctx.fillStyle = p.color; ctx.fillRect(-p.size/2,-p.size/2,p.size,p.size); ctx.restore();
+      }
+      this.particles = this.particles.filter(p=>p.life>0);
+    }
+
+    Confetti.prototype.loop = function(){
+      if(!this.running) return;
+      this.update();
+      requestAnimationFrame(this.loop);
+    }
+
+    Confetti.prototype.fire = function(){
+      if(!this.ctx) return;
+      if(this.running) return;
+      this.running = true;
+      const colors=['#ef4444','#f59e0b','#10b981','#06b6d4','#7c3aed'];
+      for(let i=0;i<120;i++){
+        this.particles.push({
+          x:innerWidth/2 + (Math.random()-0.5)*200,
+          y:innerHeight/3 + (Math.random()-0.5)*60,
+          vx:(Math.random()-0.5)*6,
+          vy:-Math.random()*6-2,
+          vr:(Math.random()-0.5)*0.4,
+          rotation:Math.random()*Math.PI,
+          size:6+Math.random()*8,
+          color:colors[Math.floor(Math.random()*colors.length)],
+          life:80+Math.floor(Math.random()*40)
+        });
+      }
+      // start loop
+      requestAnimationFrame(this.loop);
+      // stop after a short while (particles will fade)
+      setTimeout(()=>{ this.running = false; }, 1400);
+    }
+
+    // --- End handling + animations ---
+    // Instantiate confetti AFTER the prototype and methods exist
+    const confetti = new Confetti(document.getElementById('confettiCanvas'));
+    const emojiWin = document.getElementById('emojiWin');
+    const emojiLose = document.getElementById('emojiLose');
+    const emojiDraw = document.getElementById('emojiDraw');
+
+    function handleEnd(winner){
+      gameOver = true;
+      if(winner==='draw'){
+        updateStatus('Unentschieden'); score.draw++; scoreDrawEl.innerText = score.draw; showTemporaryEmoji(emojiDraw);
+      } else if(winner===playerSymbol){
+        updateStatus('Du hast gewonnen!'); score.player++; scorePlayerEl.innerText = score.player; confetti.fire(); showTemporaryEmoji(emojiWin);
+      } else {
+        updateStatus('Du hast verloren'); score.bot++; scoreBotEl.innerText = score.bot; showTemporaryEmoji(emojiLose);
+      }
+    }
+
+    function updateStatus(txt){ statusText.innerText = 'Status: ' + txt }
+
+    function resetBoard(full=false){
+      board = Array(9).fill(null); gameOver=false; playerTurn = document.getElementById('playerStarts').checked; renderBoard(); updateStatus(playerTurn? 'Dein Zug':'Bot zieht...');
+      if(!playerTurn){ setTimeout(()=>{ botMove(); renderBoard(); playerTurn=true; updateStatus('Dein Zug'); },200) }
+      if(full){ score={player:0,bot:0,draw:0}; scorePlayerEl.innerText='0'; scoreBotEl.innerText='0'; scoreDrawEl.innerText='0' }
+    }
+
+    newBtn.addEventListener('click', ()=> resetBoard(false));
+    resetBtn.addEventListener('click', ()=> resetBoard(true));
+
+    // emoji helpers
+    function showTemporaryEmoji(el){
+      if(!el) return;
+      el.classList.add('show');
+      // small sound when showing result
+      playBeep();
+      setTimeout(()=> el.classList.remove('show'),1400);
+    }
+
+    // init
+    renderBoard(); resetBoard(true);
+
+    // Accessibility: keyboard controls (1-9)
+    window.addEventListener('keydown', (e)=>{
+      if(e.key >= '1' && e.key <= '9'){ const i = parseInt(e.key)-1; onCellClick(i) }
+      if(e.key==='r') resetBoard(false);
+    });
+
+    // listen to difficulty change to highlight
+    document.querySelectorAll('.difficulty .option').forEach(el=>{
+      el.addEventListener('click', ()=>{
+        el.querySelector('input').checked = true; document.querySelectorAll('.difficulty .option').forEach(o=>o.classList.remove('highlight')); el.classList.add('highlight');
+      })
+    });
+
+    // init highlighting
+    (function(){ const sel = document.querySelector('input[name="difficulty"]:checked'); if(sel) sel.closest('.option').classList.add('highlight') })();
+
+    // small: sound effects (optional)
+    const soundToggle = document.getElementById('soundToggle');
+    function playBeep(){ if(!soundToggle || !soundToggle.checked) return; try{ const o=new AudioContext(); const o2=o.createOscillator(); const g=o.createGain(); o2.connect(g); g.connect(o.destination); g.gain.value=0.02; o2.frequency.value=880; o2.start(); setTimeout(()=>{ o2.stop(); o.close()},80) }catch(e){}
+    }
+
+    // update status indicator text
+    (function updateTurnIndicator(){ turnIndicator.innerText = document.getElementById('playerStarts').checked ? 'Du beginnst' : 'Bot beginnt'; setTimeout(updateTurnIndicator,800) })();
+
+  </script>
+</body>
+</html>
